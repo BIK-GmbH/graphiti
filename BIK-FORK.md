@@ -15,7 +15,11 @@ Full context (failure modes, bench harness, decision log) lives in
 
 `git log v<version>..bik/<version>` shows exactly our diff vs. upstream.
 
-## Current patch set (bik/0.29.2)
+## Current patch set (bik/0.31.2, tag `v0.31.2-bik.1`)
+
+The same twelve commits as on `bik/0.29.2`, carried over to upstream v0.31.2
+(cdb_tqs#2884). `bik/0.29.2` (tag `v0.29.2-bik.3`) is the line before.
+
 
 1. `fix: serialize Neo4j DateTime/Date/Time in to_prompt_json` (cdb_tqs#470)
 2. `fix: scope node-dedupe candidates per entity + validate LLM picks` (cdb_tqs#773 v1)
@@ -65,10 +69,19 @@ gpt-5.4: 0.18% (4/2282) at 4x edge density, recall 16/25.
 Zero number hallucinations in either run. Down from 9–10% unpatched and a
 7.5% production baseline. Details: cdb_tqs `docs/GRAPHITI.md` §4/§5/§7.
 
+Validation of `bik/0.31.2` (2026-11-26 to 2026-12-04, cdb_tqs#2884): `pytest
+tests/utils/` 330 passed; acceptance with the graph extraction bench of cdb_tqs
+instead of the 25-doc curve: full runs on 160 synthetic documents measured
+against an expected graph and on a 23-document customer corpus, with
+gpt-6.1-terra / gpt-6-luna. No measurable quality difference to `bik/0.29.2`;
+judged facts 95 to 100 % in the source, none unsupported. Details: cdb_tqs
+`docs/GRAPHITI.md` §5.
+
 ## Upgrade runbook (new upstream release X.Y.Z)
 
 1. `git checkout -b bik/X.Y.Z vX.Y.Z`
 2. Cherry-pick the patch set; drop patches upstream has absorbed
-3. `pytest tests/utils/` + run the cdb_tqs scaling bench as acceptance test
-   (25-doc curve, target <3% incoherent edges)
+3. `pytest tests/utils/` (needs `falkordb` and `kuzu`) + run the cdb_tqs bench
+   `graph_extraction` as acceptance test (cdb_tqs `docs/GRAPHITI.md` §5: full
+   run against the expected graph, judge sample)
 4. Tag `vX.Y.Z-bik.1`, re-pin cdb_tqs, fast-forward `bik/main` + default branch
