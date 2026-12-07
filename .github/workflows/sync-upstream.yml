@@ -1,7 +1,9 @@
 name: sync-upstream
 
-# Opens (never merges) a PR bringing getzep/graphiti:main into bik/main, so
-# BIK patches are forward-ported deliberately rather than auto-applied.
+# Keeps `main` an untouched mirror of getzep/graphiti:main (fast-forward only)
+# and opens (never merges) a PR against bik/main as a notice that upstream
+# moved, so BIK patches are forward-ported deliberately rather than
+# auto-applied (BIK-FORK.md, upgrade runbook).
 # First-party only: actions/checkout (GitHub-official, SHA-pinned) + native
 # git/gh. No third-party marketplace actions, per the supply-chain finding in
 # cdb_tqs .ai/issues/470 (tj-actions CVE-2025-30066).
@@ -24,11 +26,18 @@ jobs:
         with:
           ref: bik/main
           fetch-depth: 0
+          # Upstream's history changes workflow files; the default token may not
+          # push those ("refusing to allow a GitHub App to create or update
+          # workflow"). The PAT needs Contents, Pull requests and Workflows write.
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
 
       - name: Fetch upstream and stage a throwaway sync branch
         run: |
           git remote add upstream https://github.com/getzep/graphiti.git
           git fetch --no-tags upstream main
+          # The mirror: fast-forward only. A rejected push means `main` holds a
+          # commit that is not upstream's, which must never happen.
+          git push origin refs/remotes/upstream/main:refs/heads/main
           # Force-push is safe here: this is a disposable sync branch, NOT
           # bik/main. The patch branch (bik/main) is never force-pushed.
           git push origin refs/remotes/upstream/main:refs/heads/automated/upstream-sync --force
