@@ -84,4 +84,31 @@ judged facts 95 to 100 % in the source, none unsupported. Details: cdb_tqs
 3. `pytest tests/utils/` (needs `falkordb` and `kuzu`) + run the cdb_tqs bench
    `graph_extraction` as acceptance test (cdb_tqs `docs/GRAPHITI.md` §5: full
    run against the expected graph, judge sample)
-4. Tag `vX.Y.Z-bik.1`, re-pin cdb_tqs, fast-forward `bik/main` + default branch
+4. Tag `vX.Y.Z-bik.1`, re-pin cdb_tqs (`requirements*.in`, then
+   `dev_scripts/lock-deps.sh`)
+5. Move `bik/main` to the new line. It is never a fast-forward, because every
+   line starts at another upstream tag: build `bik/X.Y.Z` plus the commits
+   that exist only on `bik/main` (`git log bik/<old>..bik/main`, the sync
+   workflow), then replace the branch. Without a force push: rename the old
+   `bik/main` through the API (`POST /repos/BIK-GmbH/graphiti/branches/bik%2Fmain/rename`),
+   push the new commits under a temporary name, create `refs/heads/bik/main`
+   at that commit through the API, set the default branch back to `bik/main`,
+   delete the renamed and the temporary branch. A plain push of `bik/main`
+   right after the rename is rejected, because the old name still redirects.
+6. Update the section "Current patch set" above
+
+## Workflows in this fork
+
+- `sync-upstream.yml` exists only on `bik/main` (scheduled workflows run from
+  the default branch). Monthly it fast-forwards `main` to getzep/graphiti
+  `main`, refreshes `automated/upstream-sync` and opens a PR against `bik/main`
+  as a notice that upstream moved. That PR is never merged: a new upstream
+  release becomes a new patch line (runbook above). Pushing upstream's history
+  changes workflow files, so the job needs the repo secret
+  `UPSTREAM_SYNC_TOKEN` (fine-grained PAT with Contents, Pull requests and
+  **Workflows** write); with the default token the push is refused.
+- The upstream workflows are part of every line and therefore active here too.
+  The ones triggered by a tag `v*.*.*` (`Release to PyPI`, `Release Server
+  Container`) start on every `v<version>-bik.N` tag and fail for lack of
+  credentials. They should be disabled in the repository settings; a fork must
+  never publish.
