@@ -15,10 +15,11 @@ Full context (failure modes, bench harness, decision log) lives in
 
 `git log v<version>..bik/<version>` shows exactly our diff vs. upstream.
 
-## Current patch set (bik/0.31.2, tag `v0.31.2-bik.1`)
+## Current patch set (bik/0.31.2, tag `v0.31.2-bik.2`)
 
-The same twelve commits as on `bik/0.29.2`, carried over to upstream v0.31.2
-(cdb_tqs#2884). `bik/0.29.2` (tag `v0.29.2-bik.3`) is the line before.
+The twelve commits of `bik/0.29.2`, carried over to upstream v0.31.2
+(cdb_tqs#2884, tag `v0.31.2-bik.1`), plus entry 9 below (cdb_tqs#3128, tag
+`v0.31.2-bik.2`). `bik/0.29.2` (tag `v0.29.2-bik.3`) is the line before.
 
 
 1. `fix: serialize Neo4j DateTime/Date/Time in to_prompt_json` (cdb_tqs#470)
@@ -67,7 +68,7 @@ The same twelve commits as on `bik/0.29.2`, carried over to upstream v0.31.2
    a lookup on the name without separators, after the exact and the relaxed
    one, among the candidates already fetched. Two guards: a separator between
    two digits is kept (`10-0` is not `100`), and nodes whose types contradict
-   each other are not merged. Added after tag `v0.31.2-bik.1`. Measured with
+   each other are not merged. First tag with it: `v0.31.2-bik.2`. Measured with
    the graph extraction bench of cdb_tqs: name duplicates 1.6 % → 0.7 % of the
    entities on the synthetic corpus and 6.0 % → 0.4 % on the customer corpus,
    fact faithfulness and coverage unchanged.
