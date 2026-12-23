@@ -1536,3 +1536,104 @@ async def test_exact_only_relaxed_key_merges_cosmetic_variants(monkeypatch):
 
     assert resolved[0].uuid == existing.uuid
     llm_generate.assert_not_awaited()
+
+
+def test_normalize_string_compact_variants():
+    from graphiti_core.utils.maintenance.dedup_helpers import _normalize_string_compact as ck
+
+    assert ck('CE-T22-KL2') == ck('CE-T22KL2')
+    assert ck('Adapter GH-A21') == ck('Adapter GHA21')
+    assert ck('SunVolt SV-8K Wechselrichter') == ck('Sunvolt SV8K-Wechselrichter')
+    assert ck("Modus 'Eco'") == ck('Modus Eco')
+    assert ck('Hauptstraße 14, 79100 Freiburg') == ck('Hauptstraße 14 · 79100 Freiburg')
+    assert ck('DN 10-0') != ck('DN 100')  # a separator between two digits carries meaning
+    assert ck('G 1/2') != ck('G 12')
+    assert ck('AN-2026-0512') != ck('AN-20260512')
+    assert ck('CE-T22-K02') != ck('CE-T22-KL2')
+    assert ck('Edelstahl (1.4571)') == ck('Edelstahl 1.4571')
+    assert ck('Buchse 3, Pin 2 (Hauptalarm)') == ck('Buchse 3, Pin 2: Hauptalarm')
+    assert ck('Adapter GH-A21 (GH-A21-H01)') != ck('Adapter GH-A21')  # the bracket's content stays
+    assert ck('Typ 14 (2)') != ck('Typ 142')
+
+
+async def _resolve_one(monkeypatch, existing, extracted, compact_key):
+    monkeypatch.setattr(
+        'graphiti_core.utils.maintenance.node_operations.NODE_DEDUP_EXACT_ONLY_TYPES',
+        frozenset({'*'}),
+    )
+    monkeypatch.setattr(
+        'graphiti_core.utils.maintenance.node_operations.NODE_DEDUP_COMPACT_KEY', compact_key
+    )
+    clients, llm_generate = _make_clients()
+    monkeypatch.setattr(
+        'graphiti_core.utils.maintenance.node_operations._semantic_candidate_search',
+        _semantic_candidates([[existing]]),
+    )
+    resolved, uuid_map, _ = await resolve_extracted_nodes(
+        clients, [extracted], episode=_make_episode(), previous_episodes=[]
+    )
+    llm_generate.assert_not_awaited()
+    return resolved[0], uuid_map
+
+
+@pytest.mark.asyncio
+async def test_compact_key_maps_a_spelling_variant_onto_the_existing_node(monkeypatch):
+    existing = EntityNode(name='CE-T22-KL2', group_id='group', labels=['Entity', 'Produktvariante'])
+    extracted = EntityNode(name='CE-T22KL2', group_id='group', labels=['Entity'])
+
+    resolved, uuid_map = await _resolve_one(monkeypatch, existing, extracted, True)
+
+    assert resolved.uuid == existing.uuid
+    assert resolved.name == 'CE-T22-KL2'  # the existing node keeps its name
+    assert uuid_map[extracted.uuid] == existing.uuid
+
+
+@pytest.mark.asyncio
+async def test_compact_key_keeps_name_summary_and_values_of_the_existing_node(monkeypatch):
+    # cdb_tqs#1973: the new node is mapped onto the existing one, whose own data is not overwritten.
+    existing = EntityNode(
+        name='CE-T22-KL2',
+        group_id='group',
+        labels=['Entity', 'Produktvariante'],
+        summary='Variante mit 2 kW',
+        attributes={'leistung': '2 kW'},
+    )
+    before = existing.model_dump()
+    extracted = EntityNode(
+        name='CE-T22KL2', group_id='group', labels=['Entity'], summary='anderer Text'
+    )
+
+    resolved, _ = await _resolve_one(monkeypatch, existing, extracted, True)
+
+    assert resolved is existing
+    assert existing.model_dump() == before
+
+
+@pytest.mark.asyncio
+async def test_compact_key_is_off_by_default(monkeypatch):
+    existing = EntityNode(name='CE-T22-KL2', group_id='group', labels=['Entity'])
+    extracted = EntityNode(name='CE-T22KL2', group_id='group', labels=['Entity'])
+
+    resolved, _ = await _resolve_one(monkeypatch, existing, extracted, False)
+
+    assert resolved.uuid == extracted.uuid
+
+
+@pytest.mark.asyncio
+async def test_compact_key_keeps_nodes_of_contradicting_types_apart(monkeypatch):
+    existing = EntityNode(name='CET22', group_id='group', labels=['Entity', 'Produkt'])
+    extracted = EntityNode(name='CE-T22', group_id='group', labels=['Entity', 'Produktvariante'])
+
+    resolved, _ = await _resolve_one(monkeypatch, existing, extracted, True)
+
+    assert resolved.uuid == extracted.uuid
+
+
+@pytest.mark.asyncio
+async def test_compact_key_keeps_a_digit_separator_apart(monkeypatch):
+    existing = EntityNode(name='DN 100', group_id='group', labels=['Entity'])
+    extracted = EntityNode(name='DN 10-0', group_id='group', labels=['Entity'])
+
+    resolved, _ = await _resolve_one(monkeypatch, existing, extracted, True)
+
+    assert resolved.uuid == extracted.uuid

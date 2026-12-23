@@ -53,6 +53,7 @@ from graphiti_core.utils.maintenance.dedup_helpers import (
     _identity_type_for_node,
     _is_name_extension_pair,
     _normalize_string_exact,
+    _normalize_string_compact,
     _normalize_string_relaxed,
     _promote_resolved_node,
     _resolve_with_identity_properties,
@@ -84,7 +85,36 @@ NODE_DEDUP_EXACT_ONLY_TYPES = frozenset(
     t.strip() for t in os.getenv('NODE_DEDUP_EXACT_ONLY_TYPES', '').split(',') if t.strip()
 )
 
+# BIK (cdb_tqs#3128): with the exact-only policy, spelling variants of one
+# name ('CE-T22-KL2' / 'CE-T22KL2') stayed separate nodes. The switch adds a
+# third lookup on a key without separators. A match is handled like an exact
+# one: the newly extracted node is mapped onto the existing node, which keeps
+# its name and uuid and may gain attributes or a type from the new node.
+NODE_DEDUP_COMPACT_KEY = os.getenv('NODE_DEDUP_COMPACT_KEY', '').lower() in ('1', 'true', 'yes')
+
 NodeSummaryFilter = Callable[[EntityNode], Awaitable[bool]]
+
+
+def _specific_labels(node: EntityNode) -> set[str]:
+    return {label for label in node.labels if label != 'Entity'}
+
+
+def _compact_key_matches(node: EntityNode, candidates: list[EntityNode]) -> list[EntityNode]:
+    """Candidates whose name equals the node's without separators and whose type does not contradict it."""
+    compact_key = _normalize_string_compact(node.name)
+    if not compact_key:
+        return []
+    node_labels = _specific_labels(node)
+    return [
+        candidate
+        for candidate in candidates
+        if _normalize_string_compact(candidate.name) == compact_key
+        and (
+            not node_labels
+            or not _specific_labels(candidate)
+            or node_labels & _specific_labels(candidate)
+        )
+    ]
 
 
 async def extract_nodes(
@@ -943,6 +973,8 @@ async def resolve_extracted_nodes(
                     c for c in candidates
                     if _normalize_string_relaxed(c.name) == relaxed_key
                 ]
+            if not exact_matches and NODE_DEDUP_COMPACT_KEY:
+                exact_matches = _compact_key_matches(node, candidates)
             if exact_matches:
                 resolved = _promote_resolved_node(node, exact_matches[0])
                 _commit_resolution(
