@@ -15,10 +15,11 @@ Full context (failure modes, bench harness, decision log) lives in
 
 `git log v<version>..bik/<version>` shows exactly our diff vs. upstream.
 
-## Current patch set (bik/0.31.2, tag `v0.31.2-bik.1`)
+## Current patch set (bik/0.31.2, tag `v0.31.2-bik.2`)
 
-The same twelve commits as on `bik/0.29.2`, carried over to upstream v0.31.2
-(cdb_tqs#2884). `bik/0.29.2` (tag `v0.29.2-bik.3`) is the line before.
+The twelve commits of `bik/0.29.2`, carried over to upstream v0.31.2
+(cdb_tqs#2884, tag `v0.31.2-bik.1`), plus entry 9 below (cdb_tqs#3128, tag
+`v0.31.2-bik.2`). `bik/0.29.2` (tag `v0.29.2-bik.3`) is the line before.
 
 
 1. `fix: serialize Neo4j DateTime/Date/Time in to_prompt_json` (cdb_tqs#470)
@@ -60,6 +61,17 @@ The same twelve commits as on `bik/0.29.2`, carried over to upstream v0.31.2
    (extract_nodes.py). No new env knob — the rule is universal (keep the
    source language); fact/name language stays governed by the env-configurable
    extraction instructions in cdb_tqs.
+9. `feat: compact third-lookup key for exact-only resolution` (cdb_tqs#3128)
+   — `NODE_DEDUP_COMPACT_KEY` (default off). With the exact-only policy,
+   spelling variants of one name (`CE-T22-KL2` / `CE-T22KL2`, a name with and
+   without quotation marks or brackets) stayed separate nodes. The switch adds
+   a lookup on the name without separators, after the exact and the relaxed
+   one, among the candidates already fetched. Two guards: a separator between
+   two digits is kept (`10-0` is not `100`), and nodes whose types contradict
+   each other are not merged. First tag with it: `v0.31.2-bik.2`. Measured with
+   the graph extraction bench of cdb_tqs: name duplicates 1.6 % → 0.7 % of the
+   entities on the synthetic corpus and 6.0 % → 0.4 % on the customer corpus,
+   fact faithfulness and coverage unchanged.
 
 Validation status (2026-07-17, independently re-verified 2026-07-21/22 —
 full adversarial scan of every edge + source-fidelity samples + inverse

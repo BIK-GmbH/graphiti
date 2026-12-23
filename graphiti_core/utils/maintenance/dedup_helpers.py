@@ -64,6 +64,28 @@ def _normalize_string_relaxed(name: str) -> str:
     return normalized
 
 
+_COMPACT_DASHES = re.compile(r'[‐-―−]')
+_COMPACT_BETWEEN_DIGITS = re.compile(r'(?<=\d)[\s\-_/.,·:;()\[\]]+(?=\d)')
+_COMPACT_DROPPED = re.compile(r'[\s\-_/.,·:;!?()\[\]\'"‘’‚“”„´`]+')
+
+
+def _normalize_string_compact(name: str) -> str:
+    """BIK (cdb_tqs#3128): exact-match key that ignores separators inside a name.
+
+    Third lookup of the exact-only resolution path, behind
+    NODE_DEDUP_COMPACT_KEY. Drops spaces, hyphens, slashes, dots, commas,
+    quotation marks and bracket characters, so 'CE-T22-KL2' == 'CE-T22KL2',
+    'Adapter GH-A21' == 'Adapter GHA21' and 'Edelstahl (1.4571)' ==
+    'Edelstahl 1.4571'. A separator between two digits is kept as one space:
+    '10-0' != '100', '1/2' != '12'. The text inside brackets stays, so a name
+    with a bracketed addition never equals the name without it.
+    """
+    normalized = _COMPACT_DASHES.sub('-', name.lower())
+    normalized = _COMPACT_BETWEEN_DIGITS.sub('\x00', normalized)
+    normalized = _COMPACT_DROPPED.sub('', normalized)
+    return normalized.replace('\x00', ' ')
+
+
 def _normalize_name_for_fuzzy(name: str) -> str:
     """Produce a fuzzier form that keeps alphanumerics and apostrophes for n-gram shingles."""
     normalized = re.sub(r"[^a-z0-9' ]", ' ', _normalize_string_exact(name))
@@ -428,6 +450,7 @@ __all__ = [
     'DedupCandidateIndexes',
     'DedupResolutionState',
     '_normalize_string_exact',
+    '_normalize_string_compact',
     '_normalize_name_for_fuzzy',
     '_has_high_entropy',
     '_minhash_signature',
